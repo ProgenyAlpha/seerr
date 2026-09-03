@@ -3,6 +3,7 @@ import { User } from '@server/entity/User';
 import { UserSettings } from '@server/entity/UserSettings';
 import cacheManager from '@server/lib/cache';
 import {
+  coalescePages,
   filterMixedResults,
   filterMoviesByRating,
   filterTvByRating,
@@ -219,7 +220,7 @@ describe('filterTvByRating', () => {
 });
 
 describe('filterMixedResults', () => {
-  it('applies each hierarchy by media type and passes people through', async () => {
+  it('applies each hierarchy by media type and blanks known_for on people', async () => {
     const items = [
       { id: 3, media_type: 'movie' },
       { id: 2, media_type: 'movie' },
@@ -234,7 +235,7 @@ describe('filterMixedResults', () => {
     assert.deepEqual(result, [
       { id: 2, media_type: 'movie' },
       { id: 10, media_type: 'tv' },
-      { id: 500, media_type: 'person' },
+      { id: 500, media_type: 'person', known_for: [] },
     ]);
   });
 
@@ -247,5 +248,45 @@ describe('filterMixedResults', () => {
       { maxTvRating: 'TV-14' }
     );
     assert.deepEqual(result, [{ id: 1, mediaType: 'movie' }]);
+  });
+});
+
+describe('coalescePages', () => {
+  const upstream = (totalPages: number) => (page: number) =>
+    Promise.resolve({
+      page,
+      total_pages: totalPages,
+      total_results: totalPages * 20,
+      results: Array.from({ length: 20 }, (_, i) => (page - 1) * 20 + i),
+    });
+  const noFilter = (r: number[]) => Promise.resolve(r);
+
+  it('combines a fixed window of upstream pages per client page', async () => {
+    const pageOne = await coalescePages(1, upstream(10), noFilter);
+    assert.equal(pageOne.results.length, 40);
+    assert.equal(pageOne.results[0], 0);
+    assert.equal(pageOne.results[39], 39);
+    assert.equal(pageOne.total_pages, 5);
+
+    const pageTwo = await coalescePages(2, upstream(10), noFilter);
+    assert.equal(pageTwo.results[0], 40);
+    assert.equal(pageTwo.results[39], 79);
+  });
+
+  it('stops at the upstream last page instead of over-fetching', async () => {
+    const last = await coalescePages(2, upstream(3), noFilter);
+    assert.equal(last.results.length, 20);
+    assert.equal(last.total_pages, 2);
+  });
+
+  it('applies the filter to the combined window', async () => {
+    const evens = (r: number[]) =>
+      Promise.resolve(r.filter((n) => n % 2 === 0));
+    const page = await coalescePages(1, upstream(10), evens);
+    assert.equal(page.results.length, 20);
+    assert.equal(
+      page.results.every((n) => n % 2 === 0),
+      true
+    );
   });
 });

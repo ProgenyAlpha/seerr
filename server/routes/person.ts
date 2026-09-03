@@ -1,5 +1,10 @@
 import TheMovieDb from '@server/api/themoviedb';
+import type { TmdbPersonCredit } from '@server/api/themoviedb/interfaces';
 import Media from '@server/entity/Media';
+import {
+  filterMixedResults,
+  getUserContentRatingLimits,
+} from '@server/lib/contentRating';
 import logger from '@server/logger';
 import {
   mapCastCredits,
@@ -7,6 +12,7 @@ import {
   mapPersonDetails,
 } from '@server/models/Person';
 import { Router } from 'express';
+import { sortBy, uniqBy } from 'lodash';
 
 const personRoutes = Router();
 
@@ -40,6 +46,18 @@ personRoutes.get('/:id/combined_credits', async (req, res, next) => {
       personId: Number(req.params.id),
       language: (req.query.language as string) ?? req.locale,
     });
+
+    const limits = getUserContentRatingLimits(req.user);
+    if (limits) {
+      const { cast, crew } = combinedCredits;
+      const key = (c: TmdbPersonCredit) => `${c.media_type}-${c.id}`;
+      const top = sortBy(uniqBy([...cast, ...crew], key), (c) => -c.vote_count);
+      const allowed = new Set(
+        (await filterMixedResults(top.slice(0, 100), limits)).map(key)
+      );
+      combinedCredits.cast = cast.filter((c) => allowed.has(key(c)));
+      combinedCredits.crew = crew.filter((c) => allowed.has(key(c)));
+    }
 
     const castMedia = await Media.getRelatedMedia(
       req.user,
