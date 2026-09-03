@@ -263,6 +263,22 @@ describe('PUT /user', () => {
     assert.strictEqual(await permissionsOf(regular.id), Permission.VOTE);
   });
 
+  it('leaves permissions alone and skips managers in a rating-only bulk edit', async () => {
+    const { manager } = await seedManagerAndAdmin();
+    const owner = await loginAs('admin@seerr.dev', 'test1234');
+
+    const res = await owner
+      .put('/user')
+      .send({ ids: [String(manager.id)], maxMovieRating: 'PG' });
+
+    const saved = await getRepository(User).findOneOrFail({
+      where: { id: manager.id },
+    });
+    assert.strictEqual(res.status, 200);
+    assert.strictEqual(saved.permissions, Permission.MANAGE_USERS);
+    assert.ok(!saved.settings?.maxMovieRating);
+  });
+
   it('lets the owner bulk edit admins', async () => {
     const { otherAdmin } = await seedManagerAndAdmin();
     const owner = await loginAs('admin@seerr.dev', 'test1234');
