@@ -17,6 +17,10 @@ import type {
   UserResultsResponse,
   UserWatchDataResponse,
 } from '@server/interfaces/api/userInterfaces';
+import {
+  filterMixedResults,
+  getUserContentRatingLimits,
+} from '@server/lib/contentRating';
 import { Permission, hasPermission } from '@server/lib/permissions';
 import { getSettings } from '@server/lib/settings';
 import logger from '@server/logger';
@@ -998,11 +1002,16 @@ router.get<{ id: string }, WatchlistResponse>(
         skip: offset,
       });
       if (total) {
+        const allowed = await filterMixedResults(
+          result.map((w) => ({ id: w.tmdbId, mediaType: w.mediaType, w })),
+          getUserContentRatingLimits(req.user)
+        );
+
         return res.json({
           page: page,
           totalPages: Math.ceil(total / itemsPerPage),
           totalResults: total,
-          results: result,
+          results: allowed.map((a) => a.w),
         });
       }
     }
@@ -1025,13 +1034,16 @@ router.get<{ id: string }, WatchlistResponse>(
       page,
       totalPages: Math.ceil(watchlist.totalSize / itemsPerPage),
       totalResults: watchlist.totalSize,
-      results: watchlist.items.map((item) => ({
-        id: item.tmdbId,
-        ratingKey: item.ratingKey,
-        title: item.title,
-        mediaType: item.type === 'show' ? 'tv' : 'movie',
-        tmdbId: item.tmdbId,
-      })),
+      results: await filterMixedResults(
+        watchlist.items.map((item) => ({
+          id: item.tmdbId,
+          ratingKey: item.ratingKey,
+          title: item.title,
+          mediaType: item.type === 'show' ? 'tv' : 'movie',
+          tmdbId: item.tmdbId,
+        })),
+        getUserContentRatingLimits(req.user)
+      ),
     });
   }
 );

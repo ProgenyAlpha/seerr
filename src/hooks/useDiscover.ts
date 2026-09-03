@@ -109,6 +109,7 @@ const useDiscover = <
     setSize(size + 1);
   };
 
+  let pagesWithoutNewTitles = 0;
   let titles = (data ?? []).reduce((a, v) => {
     const results: T[] = [];
 
@@ -119,6 +120,7 @@ const useDiscover = <
       }
     }
 
+    pagesWithoutNewTitles = results.length ? 0 : pagesWithoutNewTitles + 1;
     return [...a, ...results];
   }, [] as T[]);
 
@@ -156,7 +158,10 @@ const useDiscover = <
   const isEmpty = !isLoadingInitialData && titles?.length === 0;
   const isReachingEnd =
     isEmpty ||
-    (!!data && (data[data?.length - 1]?.results.length ?? 0) < 20) ||
+    pagesWithoutNewTitles >= 3 ||
+    (!!data &&
+      (data[data?.length - 1]?.page ?? 0) >=
+        (data[data?.length - 1]?.totalPages ?? 0)) ||
     (!!data && (data[data?.length - 1]?.totalResults ?? 0) <= size * 20) ||
     (!!data && (data[data?.length - 1]?.totalResults ?? 0) < 41);
 

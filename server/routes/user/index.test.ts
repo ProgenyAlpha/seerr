@@ -1,10 +1,12 @@
 import assert from 'node:assert/strict';
-import { before, describe, it } from 'node:test';
+import { before, describe, it, mock } from 'node:test';
 
+import ExternalAPI from '@server/api/externalapi';
 import { MediaStatus, MediaType } from '@server/constants/media';
 import { getRepository } from '@server/datasource';
 import Media from '@server/entity/Media';
 import { User } from '@server/entity/User';
+import { UserSettings } from '@server/entity/UserSettings';
 import { Watchlist } from '@server/entity/Watchlist';
 import { Permission } from '@server/lib/permissions';
 import { getSettings } from '@server/lib/settings';
@@ -105,6 +107,39 @@ describe('GET /user/:id/watchlist', () => {
     assert.strictEqual(res.body.results.length, 1);
     assert.ok(!('settings' in res.body.results[0].requestedBy));
     assertNoCredentials(res.body);
+  });
+
+  it('hides titles over the viewer rating limit', async () => {
+    const demo = await getRepository(User).findOneOrFail({
+      where: { email: 'demo@seerr.dev' },
+    });
+    demo.settings = new UserSettings({ maxMovieRating: 'G' });
+    await getRepository(User).save(demo);
+    await getRepository(Watchlist).save(
+      new Watchlist({
+        mediaType: MediaType.MOVIE,
+        tmdbId: 12345,
+        title: 'Watchlisted Movie',
+        ratingKey: 'rk-12345',
+        requestedBy: demo,
+      })
+    );
+    const tmdbGet = mock.method(
+      ExternalAPI.prototype as unknown as { get: () => Promise<unknown> },
+      'get',
+      async () => ({
+        results: [
+          { iso_3166_1: 'US', release_dates: [{ certification: 'R' }] },
+        ],
+      })
+    );
+
+    const agent = await loginAs('demo@seerr.dev', 'test1234');
+    const res = await agent.get(`/user/${demo.id}/watchlist`);
+    tmdbGet.mock.restore();
+
+    assert.strictEqual(res.status, 200);
+    assert.strictEqual(res.body.results.length, 0);
   });
 });
 
