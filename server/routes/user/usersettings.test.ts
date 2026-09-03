@@ -149,6 +149,22 @@ describe('POST /user/:id/settings/permissions', () => {
   });
 });
 
+describe('POST /user/:id/settings/parental-controls', () => {
+  it('keeps fields left out of a partial update', async () => {
+    const { agent } = await loginAs('admin@seerr.dev', 'test1234');
+    const demo = await getRepository(User).findOneOrFail({
+      where: { email: 'demo@seerr.dev' },
+    });
+    const url = `/user/${demo.id}/settings/parental-controls`;
+
+    await agent.post(url).send({ maxMovieRating: 'PG' });
+    const res = await agent.post(url).send({ blockUnrated: true });
+
+    assert.strictEqual(res.status, 200);
+    assert.strictEqual(res.body.maxMovieRating, 'PG');
+  });
+});
+
 describe('POST /user/:id/settings/main', () => {
   it("stops a manager from changing an admin's email", async () => {
     const { otherAdmin } = await seedManagerAndAdmin();
