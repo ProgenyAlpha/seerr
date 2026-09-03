@@ -1,6 +1,9 @@
 import {
+  getAllowedRatings,
+  MOVIE_RATINGS,
   shouldFilterMovie,
   shouldFilterTv,
+  TV_RATINGS,
 } from '@server/constants/contentRatings';
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
@@ -48,5 +51,43 @@ describe('shouldFilterTv', () => {
 
   it('fails closed on an invalid maxRating', () => {
     assert.equal(shouldFilterTv('TV-G', 'NOT-A-RATING', false), true);
+  });
+});
+
+describe('getAllowedRatings', () => {
+  const blocked = (mediaType: 'movie' | 'tv', maxRating?: string) =>
+    getAllowedRatings(mediaType, {
+      maxMovieRating: maxRating,
+      maxTvRating: maxRating,
+      blockUnrated: true,
+    });
+
+  it('returns ratings up to the cap for movies', () => {
+    assert.deepEqual(blocked('movie', 'PG'), ['G', 'PG']);
+  });
+
+  it('returns ratings up to the cap for tv', () => {
+    assert.deepEqual(blocked('tv', 'TV-14'), [
+      'TV-Y',
+      'TV-Y7',
+      'TV-G',
+      'TV-PG',
+      'TV-14',
+    ]);
+  });
+
+  it('returns the full ratings list when there is no cap but unrated is blocked', () => {
+    assert.deepEqual(blocked('movie'), [...MOVIE_RATINGS]);
+    assert.deepEqual(blocked('tv'), [...TV_RATINGS]);
+  });
+
+  it('returns undefined when unrated is allowed', () => {
+    assert.equal(getAllowedRatings('movie', {}), undefined);
+    assert.equal(getAllowedRatings('tv', { maxTvRating: 'TV-14' }), undefined);
+  });
+
+  it('fails closed to the most restrictive rating on an invalid cap', () => {
+    assert.deepEqual(blocked('movie', 'NOT-A-RATING'), [MOVIE_RATINGS[0]]);
+    assert.deepEqual(blocked('tv', 'NOT-A-RATING'), [TV_RATINGS[0]]);
   });
 });

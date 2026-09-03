@@ -13,6 +13,7 @@ import type {
   GenreSliderItem,
   WatchlistResponse,
 } from '@server/interfaces/api/discoverInterfaces';
+import { getUserContentRatingLimits } from '@server/lib/contentRating';
 import { getSettings } from '@server/lib/settings';
 import logger from '@server/logger';
 import { mapProductionCompany } from '@server/models/Movie';
@@ -48,6 +49,7 @@ export const createTmdbWithRegionLanguage = (user?: User): TheMovieDb => {
   return new TheMovieDb({
     discoverRegion,
     originalLanguage,
+    contentRatingLimits: getUserContentRatingLimits(user),
   });
 };
 
